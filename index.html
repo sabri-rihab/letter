@@ -261,10 +261,10 @@ function frame(now){
   if(ac){
     windGain.gain.setTargetAtTime(.05+g*.42,ac.currentTime,.25);
     windBand.frequency.setTargetAtTime(260+g*520,ac.currentTime,.3);
-    whistle.gain.setTargetAtTime(g*g*.09,ac.currentTime,.3);
+    whistle.gain.setTargetAtTime(g*g*.03,ac.currentTime,.3);
     if(town){                                                        /* gusts carry the town away, lulls bring it back */
-      town.gain.setTargetAtTime(.5-.27*g,ac.currentTime,.5);
-      townAir.frequency.setTargetAtTime(5200-3400*g,ac.currentTime,.5);
+      town.gain.setTargetAtTime(1.25-.35*g,ac.currentTime,.5);
+      townAir.frequency.setTargetAtTime(7000-3000*g,ac.currentTime,.5);
     }
   }
   if(calm)setTimeout(function(){requestAnimationFrame(frame)},120);else requestAnimationFrame(frame);
@@ -292,7 +292,7 @@ function pop(vol,freq,len,when){
 function crackle(){
   if(ac.state==='running'&&!document.hidden){
     var big=Math.random()<.13, c=big?4+Math.random()*5|0:1;
-    for(var i=0;i<c;i++)pop((big?.55:.1+Math.random()*.3),700+Math.random()*4200,.008+Math.random()*(big?.05:.025),i*Math.random()*.05);
+    for(var i=0;i<c;i++)pop((big?.2:.03+Math.random()*.1),700+Math.random()*4200,.008+Math.random()*(big?.05:.025),i*Math.random()*.05);
     if(big&&!calm){var x=Math.random()*W;for(i=0;i<9;i++)ember(x,true)}
   }
   setTimeout(crackle,30+Math.pow(Math.random(),2)*420);
@@ -300,10 +300,10 @@ function crackle(){
 function sound(){
   var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   ac=new AC();ac.resume();white=noise(3);var brown=noise(9,true);
-  master=gain(0);master.connect(ac.destination);master.gain.linearRampToValueAtTime(.8,ac.currentTime+1);
-  chain(loop(brown),filt('lowpass',420),gain(.55),master);            /* the hearth's low roar */
-  chain(loop(white),filt('bandpass',1500,.4),gain(.012),master);      /* hiss */
-  windBand=filt('bandpass',300,.9);windGain=gain(.05);chain(loop(brown),windBand,windGain,gain(2.6),master);
+  master=gain(0);var lim=ac.createDynamicsCompressor();lim.threshold.value=-8;lim.ratio.value=12;lim.attack.value=.003;chain(master,lim,ac.destination);master.gain.linearRampToValueAtTime(.8,ac.currentTime+1);
+  chain(loop(brown),filt('lowpass',420),gain(.12),master);            /* the hearth's low roar */
+  chain(loop(white),filt('bandpass',1500,.4),gain(.005),master);      /* hiss */
+  windBand=filt('bandpass',300,.9);windGain=gain(.05);chain(loop(brown),windBand,windGain,gain(.7),master);
   whistle=gain(0);chain(loop(white),filt('bandpass',640,14),whistle,master);
   crackle();
   try{openTown()}catch(e){town=null}                                  /* the fire burns on regardless */
@@ -406,7 +406,7 @@ var voices={
       var at=T+bar*6*beat, end=bar%4===3, drone=pick([0,0,-1,3]);
       if(end)drone=0;
       pluck(h,at,hz(drone),.42);pluck(h,at+.03,hz(drone+4),.3);pluck(h,at+3*beat,hz(drone+4),.24);
-      if(bar>1){[[0,.8],[3,.45],[5,.3]].forEach(function(b){
+      if(bar>0){[[0,.8],[3,.45],[5,.3]].forEach(function(b){
         tone(dr,at+b[0]*beat,115,b[1]*.6,.004,.28,'sine',68);hit(dr,at+b[0]*beat,420,1,b[1]*.25,.06)})}
       var x=0, cell=end?[3,3]:motif[bar%4].concat(motif[(bar+1)%4]);
       cell.forEach(function(len,j){
@@ -414,7 +414,7 @@ var voices={
         if(end&&j===1)deg=bar===bars-1?7:pick([4,7]);
         var s=at+x*beat+rnd(0,.018);
         pluck(h,s,hz(deg+7),.5);
-        if(flute&&bar>=4)pipe(fl,s,hz(deg+7)*2,len*beat);
+        if(flute&&bar>=2)pipe(fl,s,hz(deg+7)*2,len*beat);
         x+=len;
       });
     }
@@ -441,24 +441,25 @@ function pipe(to,T,f,len){
 function townBus(){
   var R=ac.sampleRate, n=R*2|0, ir=ac.createBuffer(2,n,R), c, i, d;
   for(c=0;c<2;c++){d=ir.getChannelData(c);for(i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3.5)}
-  town=gain(.5);townAir=filt('lowpass',5000,.4);echo=ac.createConvolver();echo.buffer=ir;   /* stone streets */
+  town=gain(1.25);townAir=filt('lowpass',7000,.4);echo=ac.createConvolver();echo.buffer=ir;   /* stone streets */
   chain(echo,gain(.5),town);chain(town,townAir,master);
 }
 function openTown(){
   townBus();
-  var awake=function(){return ac.state==='running'&&!document.hidden}, busy=0, lastVoice='bell';
+  var awake=function(){return ac.state==='running'&&!document.hidden}, busy=0, lastVoice='cart';
   var passers=['cart','cart','smith','smith','bell','dog','crows'];
   var later=function(f,s){setTimeout(f,s*1000)};
-  later(function(){if(awake())voices.bell(ac.currentTime+.05)},3);
-  (function music(){later(function(){music.gap=awake()?voices.minstrel(ac.currentTime+.1)+rnd(10,24):3;music()},music.gap||9)})();
-  (function folk(){later(function(){if(awake())voices.chatter(ac.currentTime+.05);folk()},rnd(.8,4.5))})();
+  var T=ac.currentTime;                                   /* already in full swing as the seal breaks */
+  voices.bell(T+.2);voices.chatter(T+.3,5);voices.chatter(T+1.2,4);busy=voices.cart(T+.8);
+  (function music(L){later(function(){music(awake()?voices.minstrel(ac.currentTime+.1):1)},L+rnd(3,8))})(voices.minstrel(T+.5));
+  (function folk(){later(function(){if(awake())voices.chatter(ac.currentTime+.05);folk()},rnd(.8,3.5))})();
   (function street(){later(function(){
     if(awake()){
       var v;do v=pick(passers);while(v===lastVoice);
       lastVoice=v;busy=voices[v](ac.currentTime+.05);
     }
     street();
-  },busy*.7+rnd(4,10))})();
+  },busy*.5+rnd(2,6))})();
 }
 $('snd').onclick=function(){
   muted=!muted;this.setAttribute('aria-pressed',muted);
